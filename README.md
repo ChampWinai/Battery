@@ -102,3 +102,5 @@ py battery_monitor.py --test
 ## License
 
 MIT
+
+โลโก้ยี่ห้อ (Logitech G, Bluetooth) จาก [homarr-labs/dashboard-icons](https://github.com/homarr-labs/dashboard-icons) — Apache-2.0
