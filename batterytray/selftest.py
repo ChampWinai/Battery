@@ -230,6 +230,13 @@ def test():
         except OSError:
             pass
         assert target.read_bytes() == b"MZ cur"
+        locked = d / (EXE_NAME + ".old")  # .old ลบไม่ได้ (จำลองด้วยโฟลเดอร์) → ต้องยังอัปเดตได้
+        locked.unlink(missing_ok=True)
+        locked.mkdir()
+        new.write_bytes(b"MZ new2")
+        swap_exe(target, new)
+        assert target.read_bytes() == b"MZ new2" and len(list(d.glob(EXE_NAME + ".*.old"))) == 1
+        locked.rmdir()
         src = d / "src.exe"
         src.write_bytes(b"MZ" + b"x" * 10)
         download_update(src.as_uri(), 12, d / "ok.exe")
