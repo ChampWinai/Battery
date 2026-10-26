@@ -39,7 +39,10 @@ def download_update(url, size, dest):
 def swap_exe(target, new):
     """แทน target ด้วย new — exe ที่กำลังรันเปลี่ยนชื่อได้แต่เขียนทับไม่ได้ จึงย้ายตัวเดิมไปเป็น .old ก่อน"""
     old = target.with_name(target.name + ".old")
-    old.unlink(missing_ok=True)
+    try:
+        old.unlink(missing_ok=True)
+    except OSError:  # .old ยังถูกล็อก (ตัวเก่ายังไม่ปิด) — ใช้ชื่อใหม่ แล้วให้ cleanup_old_exe ลบทีหลัง
+        old = target.with_name(f"{target.name}.{int(time.time())}.old")
     os.replace(target, old)
     try:
         os.replace(new, target)
@@ -52,13 +55,17 @@ def cleanup_old_exe():
     """ลบ BatteryTray.exe.old ที่เหลือจากการอัปเดต (ตัวเก่าอาจยังปิดไม่เสร็จ จึงลองซ้ำ)"""
     if not FROZEN:
         return
-    old = Path(sys.executable).with_name(Path(sys.executable).name + ".old")
+    exe = Path(sys.executable)
     for _ in range(30):
-        try:
-            old.unlink(missing_ok=True)
+        left = []
+        for old in exe.parent.glob(exe.name + "*.old"):
+            try:
+                old.unlink()
+            except OSError:
+                left.append(old)
+        if not left:
             return
-        except OSError:
-            time.sleep(1)
+        time.sleep(1)
 
 
 def is_newer(tag, current):

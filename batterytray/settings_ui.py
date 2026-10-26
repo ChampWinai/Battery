@@ -4,7 +4,7 @@ from batterytray.config import VERSION
 from batterytray.devices.headsetcontrol import HEADSETCONTROL_URL, headsetcontrol_exe
 from batterytray.history import estimate_remaining_h, fmt_remaining, fmt_span, history_points
 from batterytray.icons import level_color
-from batterytray.system import STARTUP_LNK, set_startup
+from batterytray.system import set_startup, startup_enabled
 
 
 def work_area_height(root):
@@ -333,7 +333,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
     intervals = {"30 วิ": 30, "1 นาที": 60, "5 นาที": 300, "15 นาที": 900}
     alerts = {"ปิด": 0, "10%": 10, "20%": 20, "30%": 30}
     row_label(0, "เปิดพร้อม Windows", "เริ่มทำงานเองทุกครั้งที่เปิดเครื่อง")
-    startup = ctk.BooleanVar(value=STARTUP_LNK.exists())
+    startup = ctk.BooleanVar(value=startup_enabled())
     ctk.CTkSwitch(gen, text="", variable=startup, width=40, progress_color=C["accent"], button_color=C["text"],
                   fg_color=C["border"]).grid(row=0, column=1, padx=18, sticky="e")
     divider(1)
@@ -368,7 +368,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
         settings["interval"] = intervals[interval.get()]
         settings["alert"] = alerts[alert.get()]
         settings["notify_full"] = notify_full.get()
-        if startup.get() != STARTUP_LNK.exists():
+        if startup.get() != startup_enabled():
             set_startup(startup.get())
         root.destroy()
         on_save()

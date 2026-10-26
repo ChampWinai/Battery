@@ -59,10 +59,35 @@ def relaunch_env():
     return env
 
 
+# Task Manager → แอปเริ่มต้น เก็บสถานะเปิด/ปิดไว้ที่นี่ (ไบต์แรก 2 = เปิด, 3 = ปิด) แยกจากไฟล์ทางลัด
+APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\StartupFolder"
+
+
+def startup_disabled():
+    """True ถ้า Windows ปิดการเปิดพร้อมเครื่องของทางลัดนี้ไว้ (ผู้ใช้กดปิดใน Task Manager)"""
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED_KEY) as k:
+            return winreg.QueryValueEx(k, STARTUP_LNK.name)[0][:1] not in (b"", b"\x02")
+    except OSError:
+        return False
+
+
+def startup_enabled():
+    return STARTUP_LNK.exists() and not startup_disabled()
+
+
 def set_startup(on, exe=None):
     if not on:
         STARTUP_LNK.unlink(missing_ok=True)
         return
+    if startup_disabled():  # ผู้ใช้ขอเปิดเองในแอป — ล้างสถานะ "ปิด" ของ Task Manager
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, APPROVED_KEY, 0, winreg.KEY_SET_VALUE) as k:
+                winreg.SetValueEx(k, STARTUP_LNK.name, 0, winreg.REG_BINARY, b"\x02" + bytes(11))
+        except OSError:
+            log_error("startup approve")
     target, *args = [str(exe)] if exe else launch_cmd()
     ps = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:LNK);"
           "$s.TargetPath=$env:TARGET; $s.Arguments=$env:ARGS;"
