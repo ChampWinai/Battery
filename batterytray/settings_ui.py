@@ -21,10 +21,49 @@ def work_area_height(root):
 
 
 GLASS = sys.getwindowsversion().build >= 22000  # Windows 11 — (Windows 10 กระจกเบลอทำให้ลากหน้าต่างกระตุก)
-GLASS_TINT = 0xA82E2C2C  # AABBGGRR: เทา #2C2C2E ทึบ ~66% — กระจกฝ้าแบบ macOS Vibrancy
+
+# ธีม (ui-ux-pro-max): "solid" = สีบนพื้นทึบ, "glass" = สีที่ใช้แทนเมื่อเป็นกระจก (สีจะถูกบวกกับพื้นเบลอ จึงต้องเข้มลง)
+# tint = สีกระจก AABBGGRR (None = ไม่ใช้กระจก), R = มุมการ์ด, btn = มุมปุ่ม (None = แคปซูล), edge = ขอบการ์ด
+_ZINC = {"bg": "#18181B", "card": "#27272A", "muted": "#2E2E33", "line": "#3F3F46", "border": "#52525B",
+         "text": "#FAFAFA", "sub": "#A1A1AA", "danger": "#F87171", "charge": "#22C55E", "edge": "#3F3F46",
+         "seg": "#52525B", "graph": "#E4E4E7"}
+THEMES = {
+    "vibrancy": {  # macOS Big Sur–Sequoia: กระจกฝ้า, มุมปานกลาง, น้ำเงินระบบ
+        "label": "Vibrancy", "tint": 0xA82E2C2C, "R": 14, "btn": 8, "title": 22, "edge": True, "big_switch": True,
+        "solid": {**_ZINC, "accent": "#0A84FF", "on_accent": "#FFFFFF", "accent_hover": "#0070E0", "on": "#0A84FF",
+                  "knob": "#FFFFFF", "charge": "#30D158"},
+        "glass": {"bg": "#000000", "card": "#141418", "muted": "#1C1C20", "line": "#2A2A2F", "border": "#3F3F46",
+                  "seg": "#4A4A52", "edge": "#34343B", "accent": "#0050C8", "accent_hover": "#0044AA", "on": "#0050C8"}},
+    "liquid": {  # Apple Liquid Glass: กระจกใส, การ์ดโค้งมาก + ขอบเรืองแสง, ปุ่มแคปซูล, สวิตช์เขียว iOS
+        "label": "Liquid", "tint": 0x8C262628, "R": 22, "btn": None, "title": 26, "edge": True, "big_switch": True,
+        "solid": {**_ZINC, "accent": "#FAFAFA", "on_accent": "#18181B", "accent_hover": "#D4D4D8", "on": "#30D158",
+                  "knob": "#FFFFFF", "charge": "#30D158"},
+        "glass": {"bg": "#000000", "card": "#141418", "muted": "#1C1C20", "line": "#2A2A2F", "border": "#3F3F46",
+                  "seg": "#45454D", "edge": "#2C2C33"}},
+    "minimal": {  # Minimal โทนเทา: ไม่มีขอบ, สีเฉพาะระดับแบต, ปุ่มหลักขาว
+        "label": "Minimal", "tint": 0xB41C1C1C, "R": 14, "btn": 10, "title": 20, "edge": False, "big_switch": False,
+        "solid": {**_ZINC, "accent": "#FAFAFA", "on_accent": "#18181B", "accent_hover": "#D4D4D8", "on": "#FAFAFA",
+                  "knob": "#71717A"},
+        "glass": {"bg": "#000000", "card": "#141416", "muted": "#1C1C1F", "line": "#2A2A2E", "border": "#3F3F46",
+                  "knob": "#8A8A93", "seg": "#3F3F46"}},
+    "classic": {  # ธีมเดิม v1.2–1.8: Dark slate + เขียว, พื้นทึบ
+        "label": "Classic", "tint": None, "R": 16, "btn": 10, "title": 24, "edge": True, "big_switch": False,
+        "solid": {"bg": "#0F172A", "card": "#1B2336", "muted": "#272F42", "line": "#2B3548", "border": "#475569",
+                  "text": "#F8FAFC", "sub": "#94A3B8", "accent": "#22C55E", "on_accent": "#0F172A",
+                  "accent_hover": "#16A34A", "on": "#22C55E", "knob": "#F8FAFC", "danger": "#EF4444",
+                  "charge": "#22C55E", "edge": "#2B3548", "seg": "#22C55E", "graph": "#22C55E"},
+        "glass": {}},
+}
 
 
-def apply_glass(win):
+def theme_of(settings):
+    """(ธีม, สี, ใช้กระจกไหม) ตามที่ผู้ใช้เลือก — ธีมที่ไม่รู้จักใช้ค่าเริ่มต้น"""
+    t = THEMES.get(settings.get("theme"), THEMES["vibrancy"])
+    glass = GLASS and t["tint"] is not None
+    return t, {**t["solid"], **(t["glass"] if glass else {})}, glass
+
+
+def apply_glass(win, tint=None):
     """กระจกเทาเบลอ (Acrylic) + แถบชื่อธีมมืด — พื้นสีดำ (#000) ของหน้าต่างจะกลายเป็นกระจก
     และสีอื่นที่วาดจะถูกบวกเข้ากับกระจก (การ์ด #141416 จึงออกมาเป็นเทาอ่อนกว่าพื้นเล็กน้อย)"""
     try:
@@ -39,8 +78,8 @@ def apply_glass(win):
 
         hwnd = ctypes.windll.user32.GetParent(win.winfo_id())
         ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(ctypes.c_int(1)), 4)  # แถบชื่อมืด
-        if GLASS:
-            accent = Accent(4, 2, GLASS_TINT, 0)  # ACCENT_ENABLE_ACRYLICBLURBEHIND
+        if GLASS and tint is not None:
+            accent = Accent(4, 2, tint, 0)  # ACCENT_ENABLE_ACRYLICBLURBEHIND
             ptr = ctypes.cast(ctypes.pointer(accent), ctypes.c_void_p)
             data = Data(19, ptr, ctypes.sizeof(accent))  # WCA_ACCENT_POLICY
             ctypes.windll.user32.SetWindowCompositionAttribute(hwnd, ctypes.byref(data))
@@ -73,16 +112,15 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
 
     import customtkinter as ctk
 
-    C = {"bg": "#18181B", "card": "#27272A", "muted": "#2E2E33", "line": "#3F3F46", "border": "#52525B",
-         "text": "#FAFAFA", "sub": "#A1A1AA", "accent": "#0A84FF", "on_accent": "#FFFFFF", "accent_hover": "#0070E0",
-         "danger": "#F87171", "charge": "#30D158", "knob": "#FFFFFF", "seg": "#52525B", "edge": "#3F3F46",
-         "on": "#0A84FF"}
-    if GLASS:  # บนกระจก สีที่วาดจะถูกบวกกับพื้นเบลอ — ใช้สีเข้มลงเพื่อให้ออกมาเป็นเทาอ่อนๆ
-        C.update(bg="#000000", card="#141418", muted="#1C1C20", line="#2A2A2F", border="#3F3F46",
-                 seg="#4A4A52", edge="#34343B", accent="#0050C8", accent_hover="#0044AA", on="#0050C8")
+    T, C, glass = theme_of(settings)
+    tint = T["tint"] if glass else None
     TH = "Leelawadee UI"
     NUM = "Segoe UI Variable Display" if GLASS else "Segoe UI"  # ตัวเลข/ละติน — ใกล้ SF Pro ของ Apple
-    R = 14  # มุมโค้งการ์ดแบบ macOS
+    CARD = {"corner_radius": T["R"], "border_width": 1 if T["edge"] else 0, "border_color": C["edge"]}
+
+    def rad(h):
+        """มุมปุ่มตามธีม — None = แคปซูล"""
+        return h // 2 if T["btn"] is None else min(T["btn"], h // 2)
     GLYPH = {"mouse": "", "keyboard": "", "headset": "", None: ""}  # Segoe MDL2 Assets
 
     def hexc(rgb):
@@ -103,9 +141,10 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
             return "ต่ำ", hexc(level_color(pct))
         return "ปกติ", hexc(level_color(pct))
 
-    SWITCH = {"width": 44, "height": 24, "switch_width": 44, "switch_height": 24, "progress_color": C["on"],
-              "button_color": C["knob"],
-              "button_hover_color": C["border"], "fg_color": C["line"]}
+    SWITCH = {"width": 40, "progress_color": C["on"], "button_color": C["knob"], "button_hover_color": C["border"],
+              "fg_color": C["line"]}
+    if T["big_switch"]:
+        SWITCH.update(width=44, height=24, switch_width=44, switch_height=24)
 
     def focus_ring(entry):
         entry.bind("<FocusIn>", lambda _: entry.configure(border_color=C["border"]))
@@ -116,7 +155,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
     root.title("Battery Tray")
     root.resizable(False, False)
     root.attributes("-topmost", True)
-    root.after(0, lambda: apply_glass(root))
+    root.after(0, lambda: apply_glass(root, tint))
     body = ctk.CTkFrame(root, fg_color=C["bg"])
     body.pack(padx=20, pady=16, fill="both")
 
@@ -125,10 +164,10 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
     known = [last[d["key"]][0][0] for d in shown if d["key"] in last]
     head = ctk.CTkFrame(body, fg_color="transparent")
     head.pack(fill="x")
-    ctk.CTkLabel(head, text="Battery Tray", font=(NUM, 22, "bold"), text_color=C["text"]).pack(side="left")
+    ctk.CTkLabel(head, text="Battery Tray", font=(NUM, T["title"], "bold"), text_color=C["text"]).pack(side="left")
     ctk.CTkLabel(head, text=f"v{VERSION}", font=(TH, 12), text_color=C["sub"]).pack(side="left", padx=8, pady=(8, 0))
     if on_scan:
-        ctk.CTkButton(head, text="สแกนอุปกรณ์", width=100, height=30, corner_radius=8, font=(TH, 12),
+        ctk.CTkButton(head, text="สแกนอุปกรณ์", width=100, height=30, corner_radius=rad(30), font=(TH, 12),
                       fg_color=C["card"], hover_color=C["muted"], text_color=C["text"], cursor="hand2",
                       border_width=1, border_color=C["edge"],
                       command=lambda: show_scan()).pack(side="right")
@@ -155,7 +194,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
             cv.create_text((w + left) / 2, (h - bottom) / 2, fill=C["sub"], font=(TH, 12),
                            text="ยังมีข้อมูลไม่พอ\nแอปจะเก็บค่าทุกครั้งที่ % เปลี่ยน", justify="center")
         else:
-            cv.create_line(*[c for x, y, _ in pts for c in (x, y)], fill="#E4E4E7", width=2)
+            cv.create_line(*[c for x, y, _ in pts for c in (x, y)], fill=C["graph"], width=2)
             for x, y, chg in pts:
                 if chg:
                     cv.create_oval(x - 3, y - 3, x + 3, y + 3, fill="#EAB308", outline="")
@@ -174,12 +213,12 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
         top.title("สแกนอุปกรณ์")
         top.resizable(False, False)
         top.attributes("-topmost", True)
-        top.after(0, lambda: apply_glass(top))
+        top.after(0, lambda: apply_glass(top, tint))
         scan_win["w"] = top
         ctk.CTkLabel(top, text="สแกนอุปกรณ์", font=(TH, 18, "bold"), text_color=C["text"]).pack(anchor="w", padx=18, pady=(14, 0))
         ctk.CTkLabel(top, text="อุปกรณ์ HID ทั้งหมดในเครื่อง · ส่งคำสั่งเฉพาะยี่ห้อที่รู้วิธีอ่านแบตแล้ว",
                      font=(TH, 12), text_color=C["sub"]).pack(anchor="w", padx=18, pady=(0, 8))
-        listbox = ctk.CTkScrollableFrame(top, width=460, height=300, fg_color=C["card"], corner_radius=R, border_width=1, border_color=C["edge"])
+        listbox = ctk.CTkScrollableFrame(top, width=460, height=300, fg_color=C["card"], **CARD)
         listbox.pack(padx=16, pady=(0, 8))
         status = ctk.CTkLabel(top, text="กำลังสแกน ~15 วินาที... ขยับเมาส์และกดปุ่มคีย์บอร์ดไว้ระหว่างนี้",
                               font=(TH, 12), text_color=C["sub"])
@@ -189,7 +228,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
         state = {}
 
         def btn(text, cmd, primary=False):
-            return ctk.CTkButton(bar, text=text, height=36, corner_radius=8, font=(TH, 13, "bold" if primary else "normal"),
+            return ctk.CTkButton(bar, text=text, height=36, corner_radius=rad(36), font=(TH, 13, "bold" if primary else "normal"),
                                  fg_color=C["accent"] if primary else "transparent", border_width=0 if primary else 1,
                                  border_color=C["border"], hover_color=C["accent_hover"] if primary else C["muted"],
                                  text_color=C["on_accent"] if primary else C["text"], cursor="hand2", command=cmd)
@@ -269,11 +308,11 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
         top.title(f"ประวัติแบต — {name}")
         top.resizable(False, False)
         top.attributes("-topmost", True)
-        top.after(0, lambda: apply_glass(top))
+        top.after(0, lambda: apply_glass(top, tint))
         ctk.CTkLabel(top, text=name, font=(TH, 16, "bold"), text_color=C["text"]).pack(anchor="w", padx=18, pady=(14, 0))
         ctk.CTkLabel(top, text="% แบตย้อนหลัง · จุดเหลือง = กำลังชาร์จ", font=(TH, 12),
                      text_color=C["sub"]).pack(anchor="w", padx=18, pady=(0, 8))
-        box = ctk.CTkFrame(top, fg_color=C["card"], corner_radius=R, border_width=1, border_color=C["edge"])
+        box = ctk.CTkFrame(top, fg_color=C["card"], **CARD)
         box.pack(padx=16, pady=(0, 16))
         draw_graph(box, key).pack(padx=12, pady=12)
         top.bind("<Escape>", lambda _: top.destroy())
@@ -295,7 +334,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
 
     rows = []
     if not shown:
-        empty = ctk.CTkFrame(body, fg_color=C["card"], corner_radius=R, border_width=1, border_color=C["edge"])
+        empty = ctk.CTkFrame(body, fg_color=C["card"], **CARD)
         empty.pack(fill="x", pady=6)
         ctk.CTkLabel(empty, text="ยังไม่พบอุปกรณ์ที่รองรับ", font=(TH, 15, "bold"),
                      text_color=C["text"]).pack(anchor="w", padx=18, pady=(16, 2))
@@ -309,7 +348,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
     for dev in shown:
         if dev.get("no_battery"):
             connected = dev["connected"]()
-            card = ctk.CTkFrame(devlist, fg_color=C["card"], corner_radius=R, border_width=1, border_color=C["edge"])
+            card = ctk.CTkFrame(devlist, fg_color=C["card"], **CARD)
             card.pack(fill="x", pady=4)
             card.grid_columnconfigure(1, weight=1)
             device_badge(card, dev, C["text"] if connected else C["sub"]).grid(row=0, column=0, rowspan=2,
@@ -335,7 +374,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
             status += f" · เหลือ {eta}"
         color = hexc(level_color(pct)) if pct is not None and not stale else C["sub"]
 
-        card = ctk.CTkFrame(devlist, fg_color=C["card"], corner_radius=R, border_width=1, border_color=C["edge"])
+        card = ctk.CTkFrame(devlist, fg_color=C["card"], **CARD)
         card.pack(fill="x", pady=4)
         card.grid_columnconfigure(1, weight=1)
 
@@ -349,7 +388,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
         status_row = ctk.CTkFrame(card, fg_color="transparent")
         status_row.grid(row=1, column=1, sticky="ew", padx=4, pady=(4, 0))
         ctk.CTkLabel(status_row, text=status, font=(TH, 12), text_color=scolor).pack(side="left", padx=2)
-        hist_btn = ctk.CTkButton(status_row, text="ประวัติ ↗", width=72, height=24, corner_radius=6,
+        hist_btn = ctk.CTkButton(status_row, text="ประวัติ ↗", width=72, height=24, corner_radius=rad(24),
                                  font=(TH, 12), fg_color="transparent", hover_color=C["muted"],
                                  text_color=C["sub"], cursor="hand2")
         hist_btn.pack(side="right")
@@ -369,7 +408,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
 
     # ---- ตั้งค่าทั่วไป ----
     ctk.CTkLabel(body, text="การตั้งค่า", font=(TH, 12), text_color=C["sub"]).pack(anchor="w", padx=14, pady=(14, 4))
-    gen = ctk.CTkFrame(body, fg_color=C["card"], corner_radius=R, border_width=1, border_color=C["edge"])
+    gen = ctk.CTkFrame(body, fg_color=C["card"], **CARD)
     gen.pack(fill="x")
     gen.grid_columnconfigure(0, weight=1)
 
@@ -384,7 +423,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
 
     def segmented(r, options, current):
         var = ctk.StringVar(value=next((k for k, v in options.items() if v == current), next(iter(options))))
-        ctk.CTkSegmentedButton(gen, values=list(options), variable=var, font=(TH, 12), height=30, corner_radius=8,
+        ctk.CTkSegmentedButton(gen, values=list(options), variable=var, font=(TH, 12), height=30, corner_radius=rad(30),
                                selected_color=C["seg"], selected_hover_color=C["border"],
                                unselected_color=C["muted"], unselected_hover_color=C["line"],
                                fg_color=C["muted"], text_color=C["text"]).grid(row=r, column=1, padx=18, sticky="e")
@@ -405,6 +444,10 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
     row_label(6, "แจ้งเตือนชาร์จเต็ม", "สำหรับอุปกรณ์ที่บอกสถานะการชาร์จ")
     notify_full = ctk.BooleanVar(value=settings.get("notify_full", True))
     ctk.CTkSwitch(gen, text="", variable=notify_full, **SWITCH).grid(row=6, column=1, padx=18, sticky="e")
+    divider(7)
+    themes = {t["label"]: k for k, t in THEMES.items()}
+    row_label(8, "ธีม", "กดบันทึกแล้วหน้าต่างจะเปลี่ยนตามทันที")
+    theme = segmented(8, themes, settings.get("theme", "vibrancy"))
 
     if not headsetcontrol_exe():
         hint = ctk.CTkLabel(body, text="ใช้หูฟัง SteelSeries / Corsair / HyperX?  ดาวน์โหลด HeadsetControl ↗",
@@ -428,15 +471,19 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
         settings["notify_full"] = notify_full.get()
         if startup.get() != startup_enabled():
             set_startup(startup.get())
+        reopen = themes[theme.get()] != settings.get("theme", "vibrancy")
+        settings["theme"] = themes[theme.get()]
         root.destroy()
         on_save()
+        if reopen:  # เปิดหน้าตั้งค่าใหม่ด้วยธีมที่เลือก
+            settings_window(devices, settings, last, on_save, history, on_scan, on_report, on_rescan)
 
     bar = ctk.CTkFrame(body, fg_color="transparent")
     bar.pack(fill="x", pady=(12, 0))
-    ctk.CTkButton(bar, text="บันทึก", font=(TH, 14, "bold"), height=36, width=110, corner_radius=8,
+    ctk.CTkButton(bar, text="บันทึก", font=(TH, 14, "bold"), height=36, width=110, corner_radius=rad(36),
                   fg_color=C["accent"], hover_color=C["accent_hover"], text_color=C["on_accent"],
                   cursor="hand2", command=save).pack(side="right")
-    ctk.CTkButton(bar, text="ยกเลิก", font=(TH, 14), height=36, width=96, corner_radius=8, fg_color="transparent",
+    ctk.CTkButton(bar, text="ยกเลิก", font=(TH, 14), height=36, width=96, corner_radius=rad(36), fg_color="transparent",
                   border_width=1, border_color=C["border"], hover_color=C["muted"], text_color=C["text"],
                   cursor="hand2", command=root.destroy).pack(side="right", padx=(0, 10))
     root.bind("<Return>", save)

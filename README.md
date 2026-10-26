@@ -40,6 +40,10 @@ Settings → Personalization → Taskbar → Other system tray icons → เป�
 - แจ้งเตือนเมื่อชาร์จเต็ม (เปิด/ปิดได้)
 - อัปเดตค่าทุก 30 วินาที / 1 / 5 / 15 นาที
 - แจ้งเตือนเมื่อแบต ≤ 10% / 20% / 30% หรือปิดแจ้งเตือน
+- เลือกธีมได้ 4 แบบ: **Vibrancy** (กระจกฝ้าแบบ macOS), **Liquid** (Liquid Glass แบบ Apple), **Minimal** (เทาเรียบ), **Classic** (ธีมมืดเดิม)
+  — บน Windows 11 พื้นหลังเป็นกระจกโปร่งแสง (Windows 10 เป็นพื้นทึบ)
+
+<img src="docs/themes.png" alt="ธีม Vibrancy, Liquid, Minimal, Classic" width="800">
 
 ## อุปกรณ์ที่รองรับ
 

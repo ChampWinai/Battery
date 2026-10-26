@@ -25,7 +25,7 @@ EXE_NAME = "BatteryTray.exe"
 
 
 
-DEFAULTS = {"interval": 60, "alert": 20, "hidden": [], "names": {}, "notify_full": True}
+DEFAULTS = {"interval": 60, "alert": 20, "hidden": [], "names": {}, "notify_full": True, "theme": "vibrancy"}
 
 
 def load_cache():
