@@ -2,7 +2,7 @@
 from batterytray.i18n import set_language, t
 import sys
 import time
-from batterytray.config import VERSION
+from batterytray.config import VERSION, log_error
 from batterytray.devices.headsetcontrol import HEADSETCONTROL_URL, headsetcontrol_exe
 from batterytray.history import estimate_remaining_h, fmt_remaining, fmt_span, history_points
 from batterytray.icons import level_color
@@ -104,6 +104,38 @@ def brand_image(key):
     return ctk.CTkImage(light_image=img, dark_image=img, size=(22, 22))
 
 
+def start_ui_thread():
+    """เริ่ม UI thread เดียวตลอดอายุแอป คืน queue รับงาน work(host) — ทุกหน้าต่างเป็น Toplevel ของ host
+    ห้ามสร้าง CTk ใหม่ต่อหน้าต่าง: GC จาก thread อื่นจะลบ Tcl แล้วโปรแกรมตาย (Tcl_AsyncDelete)"""
+    import queue
+    import threading
+
+    import customtkinter as ctk
+
+    tasks = queue.Queue()
+
+    def run():
+        ctk.set_appearance_mode("dark")
+        host = ctk.CTk()
+        host.withdraw()
+
+        def pump():
+            try:
+                work = tasks.get_nowait()
+            except queue.Empty:
+                pass
+            else:
+                try:
+                    work(host)
+                except Exception:
+                    log_error("ui")
+            host.after(50, pump)
+        host.after(50, pump)
+        host.mainloop()
+    threading.Thread(target=run, daemon=True).start()
+    return tasks
+
+
 GLYPH = {"mouse": "\ue962", "keyboard": "\ue765", "headset": "\ue7f6", None: "\ue772"}  # Segoe MDL2 Assets
 
 
@@ -148,7 +180,7 @@ def work_area():
     return tuple(r)
 
 
-def flyout_window(devices, settings, last, history=None, on_refresh=None):
+def flyout_window(host, devices, settings, last, history=None, on_refresh=None):
     """แผงเล็กข้างนาฬิกาแบบ Windows 11: % ทุกอุปกรณ์ คลิกที่อื่นแล้วปิดเอง — คืน "settings" ถ้ากดปุ่มตั้งค่า"""
     import ctypes
 
@@ -157,8 +189,8 @@ def flyout_window(devices, settings, last, history=None, on_refresh=None):
     T, C, glass = theme_of(settings)
     TH, NUM = "Leelawadee UI", "Segoe UI Variable Display" if GLASS else "Segoe UI"
     result = {}
-    ctk.set_appearance_mode("dark")
-    root = ctk.CTk(fg_color=C["bg"])
+    root = ctk.CTkToplevel(host, fg_color=C["bg"])
+    root.withdraw()
     root.overrideredirect(True)
     root.attributes("-topmost", True)
     body = ctk.CTkFrame(root, fg_color=C["bg"])
@@ -240,15 +272,16 @@ def flyout_window(devices, settings, last, history=None, on_refresh=None):
         root.after(60, watch)
 
     root.bind("<Escape>", lambda _: close())
+    root.deiconify()
     root.after(0, style)
     root.after(200, watch)
-    root.mainloop()
+    host.wait_window(root)
     return result.get("action")
 
 
-def settings_window(devices, settings, last, on_save, history=None, on_scan=None, on_report=None, on_rescan=None,
+def settings_window(host, devices, settings, last, on_save, history=None, on_scan=None, on_report=None, on_rescan=None,
                     open_scan=False):
-    """หน้าต่างตั้งค่า (customtkinter ใน thread ของตัวเอง)
+    """หน้าต่างตั้งค่า (Toplevel ของ host บน UI thread)
     ดีไซน์: ui-ux-pro-max — Glassmorphism / Vibrancy (macOS Big Sur–Sequoia): กระจกฝ้าเบลอ, การ์ดโปร่งแสง
     ขอบขาวบาง, มุมโค้งปานกลาง, สีน้ำเงินระบบ (#0A84FF) สำหรับปุ่มหลัก/สวิตช์ — สถานะมีข้อความกำกับเสมอ"""
     import webbrowser
@@ -273,8 +306,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
         entry.bind("<FocusIn>", lambda _: entry.configure(border_color=C["border"]))
         entry.bind("<FocusOut>", lambda _: entry.configure(border_color=C["card"]))
 
-    ctk.set_appearance_mode("dark")
-    root = ctk.CTk(fg_color=C["bg"])
+    root = ctk.CTkToplevel(host, fg_color=C["bg"])
     root.title("Battery Tray")
     root.resizable(False, False)
     root.attributes("-topmost", True)
@@ -599,7 +631,7 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
         root.destroy()
         on_save()
         if reopen:  # เปิดหน้าตั้งค่าใหม่ด้วยธีมที่เลือก
-            settings_window(devices, settings, last, on_save, history, on_scan, on_report, on_rescan)
+            settings_window(host, devices, settings, last, on_save, history, on_scan, on_report, on_rescan)
 
     bar = ctk.CTkFrame(body, fg_color="transparent")
     bar.pack(fill="x", pady=(12, 0))
@@ -619,4 +651,4 @@ def settings_window(devices, settings, last, on_save, history=None, on_scan=None
     root.after(10, center)
     if open_scan and on_scan:
         root.after(300, show_scan)
-    root.mainloop()
+    host.wait_window(root)

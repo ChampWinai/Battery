@@ -1,6 +1,7 @@
 """แอป tray: อ่านค่าเป็นรอบ, ไอคอน, แจ้งเตือน, เมนู"""
 from batterytray.i18n import set_language, t
 from pathlib import Path
+import os
 import pystray
 import sys
 import threading
@@ -12,7 +13,7 @@ from batterytray.history import estimate_remaining_h, fmt_remaining, record_hist
 from batterytray.report import device_lines, issue_url
 from batterytray.scan import build_entries, group_hid, listen_reports, read_descriptors, scan_lines, OK
 from batterytray.icons import make_icon, taskbar_is_light, tooltip
-from batterytray.settings_ui import flyout_window, settings_window
+from batterytray.settings_ui import flyout_window, settings_window, start_ui_thread
 from batterytray.system import INSTALL_DIR, WAIT_FLAG, acquire_single_instance, launch_cmd, needs_install, relaunch, self_install
 from batterytray.updater import cleanup_old_exe, download_update, is_newer, latest_release, swap_exe
 
@@ -123,7 +124,6 @@ def app():
 
     def send_report(entries=None):
         """เปิดหน้า New Issue (เวอร์ชัน + อุปกรณ์ + ผลสแกน) และโฟลเดอร์ log ถ้ามี error.log ให้ลากแนบ"""
-        import os
         import webbrowser
         try:
             webbrowser.open(report_url(entries))
@@ -136,24 +136,26 @@ def app():
     def report_issue(*_):
         threading.Thread(target=send_report, daemon=True).start()
 
-    def show_settings(scan=False):
-        settings_window(all_devices, settings, last, on_save=wake.set, history=history,
+    def show_settings(host, scan=False):
+        settings_window(host, all_devices, settings, last, on_save=wake.set, history=history,
                         on_scan=run_scan, on_report=send_report, on_rescan=rescan, open_scan=scan)
 
+    ui_tasks = start_ui_thread()
+
     def open_ui(work):
-        """เปิดหน้าต่างทีละอัน (customtkinter ใช้ร่วมกันหลาย thread พร้อมกันไม่ได้)"""
+        """เปิดหน้าต่างทีละอัน บน UI thread"""
         if not settings_open.acquire(blocking=False):
             return  # เปิดอยู่แล้ว
 
-        def run():
+        def run(host):
             try:
-                work()
+                work(host)
             finally:
                 settings_open.release()
-        threading.Thread(target=run, daemon=True).start()
+        ui_tasks.put(run)
 
     def open_settings(*_, scan=False):
-        open_ui(lambda: show_settings(scan))
+        open_ui(lambda host: show_settings(host, scan))
 
     flyout_closed = [0.0]
 
@@ -161,11 +163,11 @@ def app():
         if time.time() - flyout_closed[0] < 0.4:
             return  # คลิกไอคอนซ้ำตอนแผงเปิดอยู่ = ปิด ไม่ใช่เปิดใหม่
 
-        def work():
-            action = flyout_window(all_devices, settings, last, history=history, on_refresh=wake.set)
+        def work(host):
+            action = flyout_window(host, all_devices, settings, last, history=history, on_refresh=wake.set)
             flyout_closed[0] = time.time()
             if action == "settings":
-                show_settings()
+                show_settings(host)
         open_ui(work)
 
     def quit_all(*_):
@@ -279,3 +281,4 @@ def app():
 
     threading.Thread(target=loop, daemon=True).start()
     icons[0].run()
+    os._exit(0)  # ไม่ให้ Python ลบ Tcl ของ UI thread ตอนปิดโปรแกรม (Tcl_AsyncDelete)
