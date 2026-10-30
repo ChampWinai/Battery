@@ -1,5 +1,6 @@
 """อุปกรณ์ที่ไม่ส่งค่าแบต — แสดงแค่สถานะการเชื่อมต่อ"""
 import hid
+from batterytray.i18n import t
 
 
 # ---------- 5. อุปกรณ์ที่ไม่ส่งค่าแบต (แสดงแค่สถานะการเชื่อมต่อ) ----------
@@ -18,6 +19,6 @@ def nobattery_devices(cache):
     for key in present_usb_keys() & NO_BATTERY.keys():
         if key not in seen:
             seen.append(key)
-    return [{"key": "usb:" + key, "kind": NO_BATTERY[key][1], "name": NO_BATTERY[key][0], "no_battery": True,
+    return [{"key": "usb:" + key, "kind": NO_BATTERY[key][1], "name": t(NO_BATTERY[key][0]), "no_battery": True,
              "read": lambda: None, "connected": lambda k=key: k in present_usb_keys()}
             for key in seen if key in NO_BATTERY]

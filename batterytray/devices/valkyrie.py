@@ -6,6 +6,7 @@
   รับ: [0x20, 0x01, 0x00, %แบต, …] (hidapi ตัด report ID ออกแล้ว) — %แบต 0 = ยังไม่รู้ค่า
   ไดรเวอร์: เขียนซ้ำ 1 ครั้งถ้าเขียนไม่ผ่าน, อ่านซ้ำ 20 ครั้งจนคำตอบตรง — ไม่มีคำสั่งเปิดการเชื่อมต่อก่อนถามแบต
 """
+from batterytray.i18n import t
 import hid
 
 RAW_PAGE = 0xFF60
@@ -89,7 +90,7 @@ def query(path, listen=(), rounds=2, wait=1.0):
 
 def label(product):
     name = product.replace("Wireless Receiver", "").replace("2.4G Dongle", "").strip(" -")
-    return name if name and not name.startswith("2.4G") else "คีย์บอร์ด Valkyrie"
+    return name if name and not name.startswith("2.4G") else t("คีย์บอร์ด Valkyrie")
 
 
 def _rank(d):

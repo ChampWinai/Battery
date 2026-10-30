@@ -1,17 +1,20 @@
 """ชุดทดสอบ: py battery_monitor.py --test"""
+import ast
+import re
 from pathlib import Path
 import json
 import os
 import subprocess
 import sys
-from batterytray.config import APP_DIR, EXE_NAME, load_cache
+from batterytray.config import APP_DIR, EXE_NAME, FROZEN, load_cache
 from batterytray.devices import discover
 from batterytray.devices.compx import kb_frame, kb_parse, mouse_frame, mouse_parse, candidate_paths
 from batterytray.devices.headsetcontrol import headsetcontrol_parse
 from batterytray.devices.logitech import logi_battery, volt_to_pct
 from batterytray.devices import nobattery
 from batterytray.devices.nobattery import nobattery_devices
-from batterytray.devices import valkyrie
+from batterytray import i18n
+from batterytray.devices import razer, steelseries, valkyrie
 from batterytray.devices.valkyrie import PRODUCTS, battery_frame, label, parse_battery
 from batterytray.history import estimate_remaining_h, fmt_remaining, fmt_span, history_points, record_history
 from batterytray.icons import tooltip
@@ -22,6 +25,30 @@ from batterytray.updater import download_update, is_newer, swap_exe
 
 
 def test():
+    i18n.LANG = "th"  # ค่าที่ตรวจด้านล่างเป็นภาษาไทย
+    if not FROZEN:  # ทุกข้อความที่ครอบ t() ต้องมีคำแปล
+        for f in Path(i18n.__file__).parent.rglob("*.py"):
+            if f.name not in ("i18n.py", "selftest.py"):
+                for key in re.findall(r'\bt\(\s*("(?:[^"\\]|\\.)*")', f.read_text(encoding="utf-8")):
+                    assert ast.literal_eval(key) in i18n.EN, f"{f.name}: {key}"
+    i18n.LANG = "en"
+    assert i18n.t("{n} อุปกรณ์", n=2) == "2 devices" and i18n.t("ไม่มีคำแปล") == "ไม่มีคำแปล"
+    i18n.set_language("th")
+    assert i18n.t("{n} อุปกรณ์", n=2) == "2 อุปกรณ์"
+    # Razer: เฟรมตาม openrazer, CRC = xor ไบต์ 2..87, คำตอบต้องตรงคำสั่งและสถานะสำเร็จ
+    f = razer.frame(0x1F, razer.LEVEL)
+    assert len(f) == 90 and (f[1], f[5], f[6], f[7], f[88]) == (0x1F, 2, 7, 0x80, 2 ^ 7 ^ 0x80)
+    ok = bytearray(f)
+    ok[0], ok[9] = razer.OK, 255
+    assert razer.parse(bytes(ok), razer.LEVEL) == 255 and razer.parse(bytes(ok), razer.CHARGING) is None
+    ok[0] = razer.ASLEEP
+    assert razer.parse(bytes(ok), razer.LEVEL) is None
+    # SteelSeries: Rival [%, ?, ชาร์จ] / Aerox (ค่า-1)×5 + บิตชาร์จ / ค่าเกินช่วง = เมาส์ปิด
+    assert steelseries.parse(steelseries.RIVAL, bytes([64, 0, 1])) == (64, True)
+    assert steelseries.parse(steelseries.AEROX_24G, bytes([0, 0x80 | 11])) == (50, True)
+    assert steelseries.parse(steelseries.AEROX_24G, bytes([0, 21])) == (100, False)
+    assert steelseries.parse(steelseries.AEROX_24G, bytes([0, 0])) is None
+    assert steelseries.parse(steelseries.RIVAL, bytes([0, 0, 0])) is None
     assert is_newer("v1.2.0", "1.1.0") and is_newer("v1.10.0", "1.9.0")
     assert not is_newer("v1.1.0", "1.1.0") and not is_newer("v1.0.0", "1.1.0") and not is_newer("beta", "1.1.0")
 

@@ -1,4 +1,5 @@
 """ดองเกิล 2.4G Compx/ATK (VID 3554, 373B) — เมาส์ (ATK HUB) และคีย์บอร์ด (AULA)"""
+from batterytray.i18n import t
 import hid
 import time
 
@@ -78,7 +79,7 @@ def candidate_paths(infos):
 def compx_devices(kinds, pages=None):
     """kinds/pages = cache ที่จำว่าดองเกิลไหนเป็นเมาส์/คีย์บอร์ด และตอบบนช่องหน้าไหน"""
     pages = {} if pages is None else pages
-    labels = {"mouse": "เมาส์", "keyboard": "คีย์บอร์ด", None: "อุปกรณ์"}
+    labels = {"mouse": t("เมาส์"), "keyboard": t("คีย์บอร์ด"), None: t("อุปกรณ์")}
     devices = []
     for key, cands in candidate_paths(hid.enumerate()).items():
         dev = {"key": key, "kind": kinds.get(key), "name": f"{labels[kinds.get(key)]} 2.4G ({key})"}

@@ -1,4 +1,5 @@
 """ประวัติแบต, ประมาณเวลาที่เหลือ, พิกัดกราฟ"""
+from batterytray.i18n import t
 
 # ---------- ประวัติแบต + ประมาณเวลาที่เหลือ ----------
 
@@ -44,12 +45,12 @@ def history_points(hist, now, w, h, pad=4):
 
 
 def fmt_span(span):
-    return f"{round(span / 3600)} ชม.ก่อน" if span < 86400 else f"{round(span / 86400)} วันก่อน"
+    return t("{n} ชม.ก่อน", n=round(span / 3600)) if span < 86400 else t("{n} วันก่อน", n=round(span / 86400))
 
 
 def fmt_remaining(h):
     if h is None:
         return None
     if h < 1:
-        return "ไม่ถึง 1 ชม."
-    return f"~{round(h)} ชม." if h < 48 else f"~{round(h / 24)} วัน"
+        return t("ไม่ถึง 1 ชม.")
+    return t("~{n} ชม.", n=round(h)) if h < 48 else t("~{n} วัน", n=round(h / 24))

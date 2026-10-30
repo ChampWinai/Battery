@@ -2,6 +2,7 @@
 
 ส่งคำสั่งเฉพาะแหล่งที่รู้วิธีอ่านแบตแล้ว (ผ่าน read() ของแต่ละอุปกรณ์) — อุปกรณ์อื่นแค่อ่าน descriptor
 """
+from batterytray.i18n import t
 from batterytray.report import usb_key
 
 OK, INFO, FOUND, UNSUPPORTED = "ok", "info", "found", "unsupported"
@@ -37,11 +38,11 @@ def build_entries(groups, devices, results, descriptors=None, samples=None):
         claimed.add(k)
         res = results.get(dev["key"])
         if dev.get("no_battery"):
-            status, detail = INFO, "เชื่อมต่ออยู่ · รุ่นนี้ไม่ส่งค่าแบต"
+            status, detail = INFO, t("เชื่อมต่ออยู่ · รุ่นนี้ไม่ส่งค่าแบต")
         elif res:
-            status, detail = OK, f"{res[0]}%" + (" กำลังชาร์จ" if res[1] else "")
+            status, detail = OK, f"{res[0]}%" + (t(" กำลังชาร์จ") if res[1] else "")
         else:
-            status, detail = FOUND, "เจอแต่ยังอ่านแบตไม่ได้ (ลองขยับ/กดปุ่มอุปกรณ์แล้วสแกนใหม่)"
+            status, detail = FOUND, t("เจอแต่ยังอ่านแบตไม่ได้ (ลองขยับ/กดปุ่มอุปกรณ์แล้วสแกนใหม่)")
         entries.append({"key": k or dev["key"], "name": g.get("name") or dev["name"], "app_name": dev["name"],
                         "ifaces": g.get("ifaces", {}),
                         "status": status, "detail": detail, "pages": g.get("pages", []), "readable": bool(res),
@@ -50,9 +51,9 @@ def build_entries(groups, devices, results, descriptors=None, samples=None):
     for k, g in groups.items():
         if k in claimed or not any(p >= 0xFF00 for p, _ in g["pages"]):
             continue  # อุปกรณ์ HID มาตรฐานทั่วไป (ไม่มีช่องผู้ผลิต) — ไม่มีทางอ่านแบตได้จากที่นี่
-        entries.append({"key": k, "name": g["name"] or "(ไม่มีชื่อ)", "app_name": None, "status": UNSUPPORTED,
+        entries.append({"key": k, "name": g["name"] or t("(ไม่มีชื่อ)"), "app_name": None, "status": UNSUPPORTED,
                         "ifaces": g.get("ifaces", {}),
-                        "detail": "ยังไม่รองรับ — กดส่งผลสแกนเพื่อช่วยเพิ่ม", "pages": g["pages"], "readable": False,
+                        "detail": t("ยังไม่รองรับ — กดส่งผลสแกนเพื่อช่วยเพิ่ม"), "pages": g["pages"], "readable": False,
                         "no_battery": False})
     for e in entries:
         e["descriptors"] = {pg: descriptors[(e["key"], pg)] for pg, _ in e["pages"] if (e["key"], pg) in descriptors}
@@ -79,7 +80,7 @@ def scan_lines(entries, max_desc=96, max_samples=3, sample_bytes=32):
                              + (f" desc {cut}" if desc else ""))
                 for hx in e.get("samples", {}).get(page, [])[:max_samples]:
                     lines.append(f"      ↳ ส่งออกมาเอง: {hx[:sample_bytes * 2]}" + ("…" if len(hx) > sample_bytes * 2 else ""))
-    return lines or ["(ไม่พบอุปกรณ์)"]
+    return lines or [t("(ไม่พบอุปกรณ์)")]
 
 
 def read_descriptors(groups, keys):

@@ -1,4 +1,5 @@
 """ไอคอน % บน taskbar"""
+from batterytray.i18n import t
 from PIL import Image
 from PIL import ImageDraw
 from PIL import ImageFont
@@ -47,5 +48,5 @@ def make_icon(res, stale=False, light=False):
 
 def tooltip(name, res, eta=None):
     if not isinstance(res, (tuple, list)):
-        return f"{name}: หลับอยู่ (ขยับ/กดปุ่มแล้วรีเฟรช)"
-    return f"{name}: {res[0]}%" + (" กำลังชาร์จ" if res[1] else "") + (f" · เหลือ {eta}" if eta else "")
+        return t("{name}: หลับอยู่ (ขยับ/กดปุ่มแล้วรีเฟรช)", name=name)
+    return f"{name}: {res[0]}%" + (t(" กำลังชาร์จ") if res[1] else "") + (t(" · เหลือ {eta}", eta=eta) if eta else "")

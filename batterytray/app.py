@@ -1,4 +1,5 @@
 """แอป tray: อ่านค่าเป็นรอบ, ไอคอน, แจ้งเตือน, เมนู"""
+from batterytray.i18n import set_language, t
 from pathlib import Path
 import pystray
 import sys
@@ -11,7 +12,7 @@ from batterytray.history import estimate_remaining_h, fmt_remaining, record_hist
 from batterytray.report import device_lines, issue_url
 from batterytray.scan import build_entries, group_hid, listen_reports, read_descriptors, scan_lines, OK
 from batterytray.icons import make_icon, taskbar_is_light, tooltip
-from batterytray.settings_ui import settings_window
+from batterytray.settings_ui import flyout_window, settings_window
 from batterytray.system import INSTALL_DIR, WAIT_FLAG, acquire_single_instance, launch_cmd, needs_install, relaunch, self_install
 from batterytray.updater import cleanup_old_exe, download_update, is_newer, latest_release, swap_exe
 
@@ -19,8 +20,7 @@ from batterytray.updater import cleanup_old_exe, download_update, is_newer, late
 def app():
     if not acquire_single_instance(wait_s=20 if WAIT_FLAG in sys.argv else 0):
         import ctypes
-        ctypes.windll.user32.MessageBoxW(None, "Battery Tray เปิดอยู่แล้ว — ดูที่ไอคอน % ข้างนาฬิกา\n"
-                                         "(ถ้าไม่เห็น ให้กดลูกศร ^ บนแถบงาน)", "Battery Tray", 0x40)
+        ctypes.windll.user32.MessageBoxW(None, t("Battery Tray เปิดอยู่แล้ว — ดูที่ไอคอน % ข้างนาฬิกา\n(ถ้าไม่เห็น ให้กดลูกศร ^ บนแถบงาน)"), "Battery Tray", 0x40)
         return
     if needs_install():
         cleanup_old_exe()  # อัปเดตจาก v1.4.x ที่ Downloads ทิ้ง .old ไว้ — ลบก่อนย้ายไปที่ถาวร
@@ -32,10 +32,11 @@ def app():
     first_run = "settings" not in cache
     settings = {**DEFAULTS, **cache.get("settings", {})}
     cache["settings"] = settings
+    set_language(settings.get("language", "auto"))
     last = cache.setdefault("last", {})
     all_devices = discover(cache)
     devices = [d for d in all_devices if not d.get("no_battery")] or [
-        {"key": "none", "kind": None, "name": "ไม่พบอุปกรณ์ที่รองรับ", "read": lambda: None}]
+        {"key": "none", "kind": None, "name": t("ไม่พบอุปกรณ์ที่รองรับ"), "read": lambda: None}]
     save_cache(cache)
     stop, wake, lock, settings_open = threading.Event(), threading.Event(), threading.Lock(), threading.Lock()
     alerted, full_notified = set(), set()
@@ -68,13 +69,13 @@ def app():
                     full = res[0] >= 100 and (res[1] or was_charging)
                     if full and dev["key"] not in full_notified:
                         if settings.get("notify_full", True):
-                            icon.notify(f"{name} ชาร์จเต็มแล้ว — ถอดสายได้เลย", "ชาร์จเต็ม")
+                            icon.notify(t("{name} ชาร์จเต็มแล้ว — ถอดสายได้เลย", name=name), t("ชาร์จเต็ม"))
                         full_notified.add(dev["key"])
                     elif not res[1] and res[0] < 100:
                         full_notified.discard(dev["key"])
                     low = bool(settings["alert"]) and res[0] <= settings["alert"] and not res[1]
                     if low and dev["key"] not in alerted:
-                        icon.notify(f"{name} เหลือ {res[0]}% — ควรชาร์จ", "แบตใกล้หมด")
+                        icon.notify(t("{name} เหลือ {pct}% — ควรชาร์จ", name=name, pct=res[0]), t("แบตใกล้หมด"))
                         alerted.add(dev["key"])
                     elif not low:
                         alerted.discard(dev["key"])
@@ -82,7 +83,7 @@ def app():
                     dev["stale"] = True
                     old, at = last[dev["key"]]
                     icon.icon = make_icon(old, stale=True, light=light)
-                    icon.title = f"{name}: {old[0]}% (ค่าล่าสุด {at}, ตอนนี้หลับอยู่)"
+                    icon.title = t("{name}: {pct}% (ค่าล่าสุด {at}, ตอนนี้หลับอยู่)", name=name, pct=old[0], at=at)
                 else:
                     icon.icon, icon.title = make_icon(None, light=light), tooltip(name, None)
             save_cache(cache)
@@ -135,17 +136,37 @@ def app():
     def report_issue(*_):
         threading.Thread(target=send_report, daemon=True).start()
 
-    def open_settings(*_, scan=False):
+    def show_settings(scan=False):
+        settings_window(all_devices, settings, last, on_save=wake.set, history=history,
+                        on_scan=run_scan, on_report=send_report, on_rescan=rescan, open_scan=scan)
+
+    def open_ui(work):
+        """เปิดหน้าต่างทีละอัน (customtkinter ใช้ร่วมกันหลาย thread พร้อมกันไม่ได้)"""
         if not settings_open.acquire(blocking=False):
             return  # เปิดอยู่แล้ว
 
         def run():
             try:
-                settings_window(all_devices, settings, last, on_save=wake.set, history=history,
-                                on_scan=run_scan, on_report=send_report, on_rescan=rescan, open_scan=scan)
+                work()
             finally:
                 settings_open.release()
         threading.Thread(target=run, daemon=True).start()
+
+    def open_settings(*_, scan=False):
+        open_ui(lambda: show_settings(scan))
+
+    flyout_closed = [0.0]
+
+    def open_flyout(*_):
+        if time.time() - flyout_closed[0] < 0.4:
+            return  # คลิกไอคอนซ้ำตอนแผงเปิดอยู่ = ปิด ไม่ใช่เปิดใหม่
+
+        def work():
+            action = flyout_window(all_devices, settings, last, history=history, on_refresh=wake.set)
+            flyout_closed[0] = time.time()
+            if action == "settings":
+                show_settings()
+        open_ui(work)
 
     def quit_all(*_):
         stop.set()
@@ -158,6 +179,7 @@ def app():
         cache.pop("kinds", None)
         cache.pop("compx_pages", None)
         cache.pop("logi", None)
+        cache.pop("razer", None)
         save_cache(cache)
         relaunch(launch_cmd(), APP_DIR)
         quit_all()
@@ -172,11 +194,11 @@ def app():
         rel = latest_release()
         if not rel:
             if manual:
-                icons[0].notify("เช็คอัปเดตไม่ได้ — ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่", "เช็คอัปเดต")
+                icons[0].notify(t("เช็คอัปเดตไม่ได้ — ตรวจการเชื่อมต่ออินเทอร์เน็ตแล้วลองใหม่"), t("เช็คอัปเดต"))
             return
         if not is_newer(rel["tag"], VERSION):
             if manual:
-                icons[0].notify(f"ใช้เวอร์ชันล่าสุดแล้ว (v{VERSION})", "เช็คอัปเดต")
+                icons[0].notify(t("ใช้เวอร์ชันล่าสุดแล้ว (v{version})", version=VERSION), t("เช็คอัปเดต"))
             return
         update.update(rel)
         for icon in icons:
@@ -184,14 +206,13 @@ def app():
         if manual or cache.get("update_notified") != rel["tag"]:
             cache["update_notified"] = rel["tag"]
             save_cache(cache)
-            icons[0].notify(f"Battery Tray {rel['tag']} พร้อมแล้ว — คลิกขวาที่ไอคอน → {update_label()}", "มีเวอร์ชันใหม่")
+            icons[0].notify(t("Battery Tray {tag} พร้อมแล้ว — คลิกขวาที่ไอคอน → {action}", tag=rel["tag"], action=update_label()), t("มีเวอร์ชันใหม่"))
 
     def can_self_update():
         return FROZEN and bool(update.get("asset_url")) and isinstance(update.get("asset_size"), int)
 
     def update_label(*_):
-        verb = "อัปเดตเป็น" if can_self_update() else "ดาวน์โหลด"
-        return f"{verb} {update.get('tag')} ตอนนี้" if can_self_update() else f"{verb}เวอร์ชันใหม่ ({update.get('tag')})"
+        return t("อัปเดตเป็น {tag} ตอนนี้" if can_self_update() else t("ดาวน์โหลดเวอร์ชันใหม่ ({tag})"), tag=update.get("tag"))
 
     def open_release_page():
         import webbrowser
@@ -201,13 +222,13 @@ def app():
         target = Path(sys.executable)
         new = target.with_name(target.name + ".new")
         try:
-            icons[0].notify(f"กำลังดาวน์โหลด {update['tag']}...", "กำลังอัปเดต")
+            icons[0].notify(t("กำลังดาวน์โหลด {tag}...", tag=update["tag"]), t("กำลังอัปเดต"))
             download_update(update["asset_url"], update["asset_size"], new)
             swap_exe(target, new)
         except Exception:
             log_error("self-update")
             new.unlink(missing_ok=True)
-            icons[0].notify("อัปเดตอัตโนมัติไม่สำเร็จ — เปิดหน้าดาวน์โหลดให้แล้ว", "อัปเดตไม่สำเร็จ")
+            icons[0].notify(t("อัปเดตอัตโนมัติไม่สำเร็จ — เปิดหน้าดาวน์โหลดให้แล้ว"), t("อัปเดตไม่สำเร็จ"))
             open_release_page()
             return
         relaunch([str(target)], target.parent)
@@ -220,15 +241,16 @@ def app():
             open_release_page()
 
     menu = pystray.Menu(pystray.MenuItem(update_label, on_update, visible=lambda _: bool(update)),
-                        pystray.MenuItem("ตั้งค่า...", open_settings, default=True),
-                        pystray.MenuItem("รีเฟรช", lambda *_: wake.set()),
-                        pystray.MenuItem("สแกนอุปกรณ์...", lambda *_: open_settings(scan=True)),
-                        pystray.MenuItem("ค้นหาอุปกรณ์ใหม่", rescan),
-                        pystray.MenuItem("เช็คอัปเดต",
+                        pystray.MenuItem(t("ดูแบตทั้งหมด"), open_flyout, default=True),
+                        pystray.MenuItem(t("ตั้งค่า..."), open_settings),
+                        pystray.MenuItem(t("รีเฟรช"), lambda *_: wake.set()),
+                        pystray.MenuItem(t("สแกนอุปกรณ์..."), lambda *_: open_settings(scan=True)),
+                        pystray.MenuItem(t("ค้นหาอุปกรณ์ใหม่"), rescan),
+                        pystray.MenuItem(t("เช็คอัปเดต"),
                                          lambda *_: threading.Thread(target=check_update, args=(True,), daemon=True).start()),
-                        pystray.MenuItem("รายงานปัญหา / แจ้งอุปกรณ์", report_issue),
+                        pystray.MenuItem(t("รายงานปัญหา / แจ้งอุปกรณ์"), report_issue),
                         pystray.Menu.SEPARATOR,
-                        pystray.MenuItem("ปิด", quit_all))
+                        pystray.MenuItem(t("ออกจากโปรแกรม"), quit_all))
     for dev in devices:
         old = last.get(dev["key"])
         start = make_icon(old[0] if old else None, stale=bool(old), light=taskbar_is_light())
@@ -248,9 +270,9 @@ def app():
                 show_first = False
                 open_settings()
             if installed_from:
-                icons[0].notify(f"ติดตั้งไว้ที่ {INSTALL_DIR} และตั้งให้เปิดพร้อม Windows แล้ว — "
-                                f"ลบไฟล์เดิม ({Path(installed_from).name} ใน {Path(installed_from).parent.name}) ได้เลย",
-                                "ติดตั้งเรียบร้อย")
+                icons[0].notify(t("ติดตั้งไว้ที่ {path} และตั้งให้เปิดพร้อม Windows แล้ว — ลบไฟล์เดิม ({file} ใน {folder}) ได้เลย",
+                                  path=INSTALL_DIR, file=Path(installed_from).name, folder=Path(installed_from).parent.name),
+                                t("ติดตั้งเรียบร้อย"))
                 installed_from = None
             wake.wait(settings["interval"])
             wake.clear()
