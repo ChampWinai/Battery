@@ -2,11 +2,12 @@
 from batterytray.i18n import set_language, t
 import sys
 import time
-from batterytray.config import VERSION, log_error
-from batterytray.decor import HEIGHT as LIGHTS_H, add_lights
+from batterytray.config import DEFAULTS, VERSION, log_error
+from batterytray.decor import HEIGHT as LIGHTS_H, add_lights, add_snow_cap, animations_on
 from batterytray.devices.headsetcontrol import HEADSETCONTROL_URL, headsetcontrol_exe
 from batterytray.history import estimate_remaining_h, fmt_remaining, fmt_span, history_points
 from batterytray.icons import level_color
+from batterytray.snow import Snowfall, snow_season, snow_wanted
 from batterytray.system import set_startup, startup_enabled
 
 
@@ -68,9 +69,15 @@ THEMES = {
 
 def theme_of(settings):
     """(ธีม, สี, ใช้กระจกไหม) ตามที่ผู้ใช้เลือก — ธีมที่ไม่รู้จักใช้ค่าเริ่มต้น"""
-    t = THEMES.get(settings.get("theme"), THEMES["vibrancy"])
+    t = THEMES.get(settings.get("theme"), THEMES[DEFAULTS["theme"]])
     glass = GLASS and t["tint"] is not None
     return t, {**t["solid"], **(t["glass"] if glass else {})}, glass
+
+
+def snow_on_card(card, T, C, seed):
+    """หิมะเกาะขอบการ์ด (เฉพาะธีมคริสต์มาส)"""
+    if T.get("lights"):
+        add_snow_cap(card, T["R"], C["bg"], C["card"], C["edge"], seed)
 
 
 def apply_glass(win, tint=None):
@@ -213,6 +220,7 @@ def flyout_window(host, devices, settings, last, history=None, on_refresh=None):
         card = ctk.CTkFrame(body, fg_color=C["card"], corner_radius=T["R"], border_width=1 if T["edge"] else 0,
                             border_color=C["edge"])
         card.pack(fill="x", pady=3)
+        snow_on_card(card, T, C, dev["key"])
         card.grid_columnconfigure(1, weight=1)
         name = settings["names"].get(dev["key"], dev["name"])
         if dev.get("no_battery"):
@@ -501,7 +509,7 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
     # ponytail: ประมาณจากความสูงจอ (ส่วนอื่นของหน้าต่าง ~700px, จอเตี้ยซ่อนคำอธิบายแถวเหลือ ~575px, การ์ด ~134px)
     screen_h = work_area_height(root) / ctk.ScalingTracker.get_window_scaling(root)
     if T.get("lights"):
-        screen_h -= LIGHTS_H
+        screen_h -= LIGHTS_H + 74 + 31  # แถบไฟ + แถวสวิตช์หิมะ + แถบชื่อหน้าต่าง
     compact = screen_h < 950
     CARD_H = 134
     MAX_CARDS = max(1, int(screen_h - (575 if compact else 700)) // CARD_H)
@@ -513,6 +521,7 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
             connected = dev["connected"]()
             card = ctk.CTkFrame(devlist, fg_color=C["card"], **CARD)
             card.pack(fill="x", pady=4)
+            snow_on_card(card, T, C, dev["key"])
             card.grid_columnconfigure(1, weight=1)
             device_badge(card, dev, C["text"] if connected else C["sub"]).grid(row=0, column=0, rowspan=2,
                                                                                  padx=(14, 8), pady=14)
@@ -539,6 +548,7 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
 
         card = ctk.CTkFrame(devlist, fg_color=C["card"], **CARD)
         card.pack(fill="x", pady=4)
+        snow_on_card(card, T, C, dev["key"])
         card.grid_columnconfigure(1, weight=1)
 
         device_badge(card, dev, C["text"]).grid(row=0, column=0, rowspan=2, padx=(14, 8), pady=(14, 6))
@@ -573,6 +583,7 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
     ctk.CTkLabel(body, text=t("การตั้งค่า"), font=(TH, 12), text_color=C["sub"]).pack(anchor="w", padx=14, pady=(14, 4))
     gen = ctk.CTkFrame(body, fg_color=C["card"], **CARD)
     gen.pack(fill="x")
+    snow_on_card(gen, T, C, "settings")
     gen.grid_columnconfigure(0, weight=1)
 
     def row_label(r, title, sub):
@@ -611,11 +622,21 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
     divider(7)
     themes = {t["label"]: k for k, t in THEMES.items()}
     row_label(8, t("ธีม"), t("กดบันทึกแล้วหน้าต่างจะเปลี่ยนตามทันที"))
-    theme = segmented(8, themes, settings.get("theme", "vibrancy"))
+    theme = segmented(8, themes, settings.get("theme", DEFAULTS["theme"]))
     divider(9)
     languages = {t("อัตโนมัติ"): "auto", "ไทย": "th", "English": "en"}
     row_label(10, t("ภาษา"), t("มีผลเมื่อกดบันทึก"))
     language = segmented(10, languages, settings.get("language", "auto"))
+    snow = ctk.BooleanVar(value=settings.get("snow", True))
+    snowfall = Snowfall()
+
+    def update_snow():
+        snowfall.set(snow_wanted({**settings, "snow": snow.get()}) and animations_on())
+
+    if T.get("lights") and snow_season():  # นอกเทศกาลไม่มีหิมะ จึงไม่แสดงสวิตช์
+        divider(11)
+        row_label(12, t("หิมะตกทั้งจอ"), t("เฉพาะตอนเปิดหน้านี้ · ธ.ค.–ม.ค."))
+        ctk.CTkSwitch(gen, text="", variable=snow, command=update_snow, **SWITCH).grid(row=12, column=1, padx=18, sticky="e")
 
     if not headsetcontrol_exe():
         hint = ctk.CTkLabel(body, text=t("ใช้หูฟัง SteelSeries / Corsair / HyperX?  ดาวน์โหลด HeadsetControl ↗"),
@@ -637,9 +658,10 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
         settings["interval"] = intervals[interval.get()]
         settings["alert"] = alerts[alert.get()]
         settings["notify_full"] = notify_full.get()
+        settings["snow"] = snow.get()
         if startup.get() != startup_enabled():
             set_startup(startup.get())
-        reopen = (themes[theme.get()] != settings.get("theme", "vibrancy")
+        reopen = (themes[theme.get()] != settings.get("theme", DEFAULTS["theme"])
                   or languages[language.get()] != settings.get("language", "auto"))
         settings["theme"] = themes[theme.get()]
         settings["language"] = languages[language.get()]
@@ -667,4 +689,7 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
     root.after(10, center)
     if open_scan and on_scan:
         root.after(300, show_scan)
+    # ผูกกับการปิดหน้าต่าง ไม่ใช่หลัง wait_window — ตอนบันทึกแล้วเปิดหน้าใหม่ wait_window ของหน้าเก่ายังไม่คืน
+    root.bind("<Destroy>", lambda e: snowfall.set(False) if e.widget is root else None, add="+")
+    update_snow()
     host.wait_window(root)

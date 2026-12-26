@@ -1,4 +1,4 @@
-"""ของตกแต่งหน้าต่างตามเทศกาล: สายไฟคริสต์มาส + หิมะตก"""
+"""ของตกแต่งหน้าต่างตามเทศกาล: สายไฟคริสต์มาส + หิมะตก + หิมะเกาะขอบการ์ด"""
 import math
 import random
 import time
@@ -8,7 +8,9 @@ from PIL import Image, ImageDraw, ImageFilter
 BULBS = ("#FF4D4D", "#FFC93C", "#4ADE80", "#5BB8FF")
 WIRE_H, HEIGHT = 26, 36  # สูงของสายไฟ / ทั้งแถบ (เผื่อที่ให้หิมะตกใต้ไฟ) — พิกเซลก่อนคูณสเกล DPI
 BLINK_MS, SNOW_MS = 900, 50
-SNOW = "#EAF4F0"
+SNOW, SNOW_SHADE = "#EAF4F0", "#B9D3CA"
+CAP_UP, CAP_H = 4, 13  # หิมะเกาะ: ส่วนที่นูนเหนือขอบการ์ด / ความสูงภาพทั้งหมด (ก่อนคูณสเกล)
+PILE_STEPS, PILE_MS = 12, 700  # พอกจนเต็มใน ~8 วินาที
 
 
 def light_string(w, h, phase, bg):
@@ -48,11 +50,74 @@ def make_snow(w):
             for _ in range(max(10, round(w / 18)))]
 
 
-def snow_at(flake, now, w, h):
+def snow_at(flake, now, w, h, margin=2):
     """ตำแหน่ง (x, y) ของเกล็ดหิมะ ณ วินาทีที่ now — ตกจากเหนือขอบบนถึงใต้ขอบล่างแล้ววนใหม่"""
     x, start, speed, _, sway = flake
     u = (start + now * speed) % 1
-    return max(0, min(w, x * w + sway * math.sin(now * 1.5 + start * 6.28))), u * (h + 4) - 2
+    return max(0, min(w, x * w + sway * math.sin(now * 1.5 + start * 6.28))), u * (h + 2 * margin) - margin
+
+
+def snow_cap(w, scale, level, bg, card, edge, seed):
+    """ภาพหิมะเกาะขอบบนของการ์ด กว้าง w พิกเซล — level 0..1 = ความหนา; พื้นหลังวาดเลียนแบบขอบการ์ดจริง"""
+    k = 3
+    h, u = round(CAP_H * scale), scale * k  # u = 1 หน่วยออกแบบในภาพขยาย
+    W, top = w * k, round(CAP_UP * scale) * k
+    img = Image.new("RGB", (W, h * k), card)
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 0, W, top - 1), fill=bg)
+    d.rectangle((0, top, W, top + k * max(1, round(scale)) - 1), fill=edge)
+    if level > 0:
+        rnd = random.Random(seed)
+        a, b, c = (rnd.uniform(0, 6.28) for _ in range(3))
+
+        def shape(x):  # (นูนขึ้น, ย้อยลง) 0..1 — คลื่นหลายความถี่ให้ไม่ซ้ำแบบ, ปลายสองข้างเรียวลง
+            v = x / u
+            taper = min(1, max(0, min(v, W / u - v) - 2) / 26) ** 0.6
+            mound = 0.6 + 0.25 * math.sin(v / 31 + a) + 0.15 * math.sin(v / 11 + b)
+            drip = 0.45 + 0.25 * math.sin(v / 13 + c) + 0.3 * max(0, math.sin(v / 7 + a)) ** 3
+            return mound * taper * level, drip * taper * level
+
+        xs = range(0, W + k, k)
+        up = [(x, top - shape(x)[0] * (CAP_UP - 0.5) * u) for x in xs]
+        for color, depth in ((SNOW_SHADE, 8), (SNOW, 6.5)):  # ชั้นเงาโผล่ใต้หิมะเล็กน้อยให้ดูมีความหนา
+            d.polygon(up + [(x, top + shape(x)[1] * depth * u) for x in reversed(xs)], fill=color)
+    return img.resize((w, h), Image.LANCZOS)
+
+
+def add_snow_cap(card, radius, bg, fill, edge, seed):
+    """หิมะค่อย ๆ พอกบนขอบบนของ card (วางคร่อมขอบ โดยเว้นมุมโค้ง)"""
+    import tkinter as tk
+
+    import customtkinter as ctk
+    from PIL import ImageTk
+    scale = ctk.ScalingTracker.get_window_scaling(card.winfo_toplevel())
+    cap = tk.Label(card.master, bd=0, highlightthickness=0, bg=fill)
+    r = round(radius * scale)
+    cap.place(in_=card, x=r, y=-round(CAP_UP * scale), relwidth=1, width=-2 * r, height=round(CAP_H * scale))
+    state = {"image": None, "step": 1 if animations_on() else PILE_STEPS, "job": None}
+
+    def draw():
+        if cap.winfo_width() > 60:  # ยังไม่ถูกจัดวาง = กว้าง 1
+            state["image"] = ImageTk.PhotoImage(
+                snow_cap(cap.winfo_width(), scale, state["step"] / PILE_STEPS, bg, fill, edge, seed), master=cap)
+            cap.configure(image=state["image"])
+
+    def pile():
+        state["job"] = None
+        state["step"] += 1
+        draw()
+        if state["step"] < PILE_STEPS:
+            state["job"] = cap.after(PILE_MS, pile)
+
+    def stop(_):
+        if state["job"]:
+            cap.after_cancel(state["job"])
+        state["image"] = None  # ลบภาพบน UI thread เหมือน add_lights
+
+    cap.bind("<Configure>", lambda _: draw())
+    cap.bind("<Destroy>", stop)
+    if state["step"] < PILE_STEPS:
+        state["job"] = cap.after(PILE_MS, pile)
 
 
 def animations_on():

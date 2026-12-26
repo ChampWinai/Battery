@@ -126,6 +126,8 @@ EN = {
     "แจ้งเตือนชาร์จเต็ม": "Fully charged alert",
     "สำหรับอุปกรณ์ที่บอกสถานะการชาร์จ": "For devices that report charging",
     "ธีม": "Theme",
+    "หิมะตกทั้งจอ": "Snow across the screen",
+    "เฉพาะตอนเปิดหน้านี้ · ธ.ค.–ม.ค.": "Only while this window is open · Dec–Jan",
     "กดบันทึกแล้วหน้าต่างจะเปลี่ยนตามทันที": "Applied as soon as you save",
     "ใช้หูฟัง SteelSeries / Corsair / HyperX?  ดาวน์โหลด HeadsetControl ↗": "Using a SteelSeries / Corsair / HyperX headset?  Get HeadsetControl ↗",
     "⚠ ต้องแสดงอย่างน้อย 1 อุปกรณ์ ไม่งั้นจะกลับมาเปิดหน้านี้ไม่ได้": "⚠ Show at least 1 device, or you won't be able to reopen this window",

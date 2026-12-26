@@ -116,9 +116,68 @@ def test_snow_falls():
         assert any(s < 0 for s in steps) and all(s > 0 or s < -30 for s in steps)
 
 
+def test_christmas_is_default():
+    """ผู้ใช้ใหม่ได้ธีม Christmas, ผู้ใช้เดิมคงธีมที่บันทึกไว้, หิมะทั้งจอเฉพาะธีมนี้ช่วง ธ.ค.–ม.ค."""
+    from batterytray.config import DEFAULTS
+    from batterytray.settings_ui import THEMES, theme_of
+    from batterytray.snow import snow_wanted
+    assert DEFAULTS["theme"] == "christmas", DEFAULTS["theme"]
+    assert theme_of({})[0] is THEMES["christmas"] and theme_of({"theme": "liquid"})[0] is THEMES["liquid"]
+    assert [m for m in range(1, 13) if snow_wanted(DEFAULTS, m)] == [1, 12]
+    assert not snow_wanted({**DEFAULTS, "snow": False}, 12) and not snow_wanted({**DEFAULTS, "theme": "vibrancy"}, 12)
+
+
+def test_screen_snow_windows():
+    """หิมะทั้งจอ: หน้าต่างหิมะต้องคลิกทะลุ ไม่แย่งโฟกัส ไม่ขึ้นใน Alt+Tab และหายหมดเมื่อปิด"""
+    import ctypes
+    import time
+    from batterytray.snow import Snowfall
+    u32 = ctypes.windll.user32
+    snow = Snowfall()
+    snow.set(True)
+    try:
+        end = time.time() + 5
+        while not snow.windows and time.time() < end:
+            time.sleep(0.05)
+        wins = list(snow.windows)
+        assert 8 <= len(wins) <= 32, len(wins)  # มากกว่านี้กิน CPU (120 หน้าต่าง = 40% ของหนึ่งคอร์)
+        need = 0x80000 | 0x20 | 0x80 | 0x8 | 0x08000000  # LAYERED | TRANSPARENT | TOOLWINDOW | TOPMOST | NOACTIVATE
+        assert all(u32.GetWindowLongW(ctypes.c_void_p(h), -20) & need == need for h in wins)
+
+        def tops():
+            r = (ctypes.c_long * 4)()
+            return [u32.GetWindowRect(ctypes.c_void_p(h), r) and r[1] for h in wins]
+        before = tops()
+        time.sleep(0.5)
+        assert sum(b > a for a, b in zip(before, tops())) >= len(wins) - 2  # ตกลงล่าง (อาจมีแผ่นที่เพิ่งวนขึ้นบน)
+    finally:
+        snow.set(False)
+    assert not any(u32.IsWindow(ctypes.c_void_p(h)) for h in wins) and not snow.windows
+
+
+def test_snow_piles_up():
+    """หิมะเกาะขอบการ์ด: เริ่มจากไม่มี แล้วพอกหนาขึ้นทั้งเหนือและใต้ขอบ โดยไม่ล้นปลายสองข้าง"""
+    from batterytray.decor import CAP_H, CAP_UP, snow_cap
+    bg, card, edge = "#0A1F18", "#113025", "#2E5D4A"
+
+    def white(level):
+        img = snow_cap(300, 1, level, bg, card, edge, seed=1)
+        assert img.size == (300, CAP_H)
+        px = img.load()
+        return {(x, y) for x in range(300) for y in range(CAP_H) if min(px[x, y]) > 150}
+
+    none, half, full = white(0), white(0.5), white(1)
+    assert not none and 0 < len(half) < len(full), (len(none), len(half), len(full))
+    assert any(y < CAP_UP - 1 for _, y in full) and any(y > CAP_UP + 1 for _, y in full)
+    assert not any(x in (0, 299) for x, _ in full)
+
+
 def test():
     test_christmas_theme()
+    test_snow_piles_up()
     test_snow_falls()
+    test_christmas_is_default()
+    test_screen_snow_windows()
     test_razer_keyboard_tx()
     test_aula_charging()
     test_mouse_over_100()
