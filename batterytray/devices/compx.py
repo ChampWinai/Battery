@@ -18,7 +18,7 @@ def mouse_frame():
 
 
 def mouse_parse(r):
-    if len(r) < 10 or r[0] != 0x08 or r[1] != 0x04 or r[2] != 0:
+    if len(r) < 10 or r[0] != 0x08 or r[1] != 0x04 or r[2] != 0 or r[6] > 100:
         return None
     return r[6], bool(r[7])
 
@@ -33,7 +33,7 @@ def kb_frame():
 def kb_parse(r):
     if len(r) < 7 or r[0] != 0x13 or (r[1] & 0x7F) != 0x4A or not 0 < r[5] <= 100:
         return None
-    return r[5], None
+    return r[5], r[6] >> 4 == 1  # ไบต์ 6: 0x10 = เสียบสายชาร์จ, 0x01 = ใช้แบต
 
 
 PROTOCOLS = {"mouse": (mouse_frame(), mouse_parse), "keyboard": (kb_frame(), kb_parse)}

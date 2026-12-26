@@ -2,13 +2,13 @@
 
   feature report 90 ไบต์: status, transaction id, 0 0, 0, ขนาดข้อมูล, class, id, args[80], crc (xor ไบต์ 2..87), 0
   คำสั่งอ่าน: แบต class 0x07 id 0x80, ชาร์จ class 0x07 id 0x84 — ค่าอยู่ที่ args[1] (แบต 0-255)
-  transaction id ต่างกันตามรุ่น (0x1F / 0x3F / 0xFF) จึงลองทีละตัวแล้วจำไว้ — รุ่นไม่มีแบตตอบ "ไม่รองรับ" (ไม่ขึ้นไอคอน)
+  transaction id ต่างกันตามรุ่น (0x1F / 0x3F / 0x9F / 0xFF) จึงลองทีละตัวแล้วจำไว้ — รุ่นไม่มีแบตตอบ "ไม่รองรับ" (ไม่ขึ้นไอคอน)
 """
 import hid
 import time
 
 VID = 0x1532
-TX_IDS = (0x1F, 0x3F, 0xFF)
+TX_IDS = (0x1F, 0x3F, 0x9F, 0xFF)  # 0x9F = คีย์บอร์ดไร้สาย (BlackWidow V3 Pro/Mini, DeathStalker V2 Pro ฯลฯ)
 OK, ASLEEP = 2, 4
 LEVEL, CHARGING = 0x80, 0x84
 

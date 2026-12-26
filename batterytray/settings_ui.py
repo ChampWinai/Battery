@@ -3,6 +3,7 @@ from batterytray.i18n import set_language, t
 import sys
 import time
 from batterytray.config import VERSION, log_error
+from batterytray.decor import HEIGHT as LIGHTS_H, add_lights
 from batterytray.devices.headsetcontrol import HEADSETCONTROL_URL, headsetcontrol_exe
 from batterytray.history import estimate_remaining_h, fmt_remaining, fmt_span, history_points
 from batterytray.icons import level_color
@@ -53,6 +54,14 @@ THEMES = {
                   "text": "#F8FAFC", "sub": "#94A3B8", "accent": "#22C55E", "on_accent": "#0F172A",
                   "accent_hover": "#16A34A", "on": "#22C55E", "knob": "#F8FAFC", "danger": "#EF4444",
                   "charge": "#22C55E", "edge": "#2B3548", "seg": "#22C55E", "graph": "#22C55E"},
+        "glass": {}},
+    "christmas": {  # คริสต์มาส: เขียวต้นสน + แดงซานต้า + ทอง, พื้นทึบ, มีสายไฟกะพริบด้านบน
+        "label": "Christmas", "tint": None, "R": 16, "btn": None, "title": 24, "edge": True, "big_switch": True,
+        "lights": True,
+        "solid": {"bg": "#0A1F18", "card": "#113025", "muted": "#1A3F32", "line": "#24503F", "border": "#4F7F6B",
+                  "text": "#FFF8E7", "sub": "#A9C7B8", "accent": "#C62828", "on_accent": "#FFFFFF",
+                  "accent_hover": "#A81F1F", "on": "#D93636", "knob": "#FFF8E7", "danger": "#FF8A80",
+                  "charge": "#FFD166", "edge": "#2E5D4A", "seg": "#B32424", "graph": "#FFD166"},
         "glass": {}},
 }
 
@@ -196,6 +205,8 @@ def flyout_window(host, devices, settings, last, history=None, on_refresh=None):
     body = ctk.CTkFrame(root, fg_color=C["bg"])
     body.pack(padx=12, pady=12, fill="both")
     ctk.CTkFrame(body, width=306, height=0, fg_color="transparent").pack()  # ความกว้างขั้นต่ำ
+    if T.get("lights"):
+        add_lights(body, C["bg"])
     ctk.CTkLabel(body, text=t("ทุกอุปกรณ์"), font=(TH, 13, "bold"), text_color=C["text"]).pack(anchor="w", padx=6, pady=(0, 6))
     shown = [d for d in devices if d["key"] != "none" and d["key"] not in settings["hidden"]]
     for dev in shown:
@@ -313,6 +324,9 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
     root.after(0, lambda: apply_glass(root, tint))
     body = ctk.CTkFrame(root, fg_color=C["bg"])
     body.pack(padx=20, pady=16, fill="both")
+
+    if T.get("lights"):
+        add_lights(body, C["bg"])
 
     # ---- ส่วนหัว: ชื่อแอป + สรุปภาพรวม ----
     shown = [d for d in devices if d["key"] != "none"]
@@ -486,6 +500,8 @@ def settings_window(host, devices, settings, last, on_save, history=None, on_sca
                      font=(TH, 13), text_color=C["sub"]).pack(anchor="w", padx=18, pady=(0, 16))
     # ponytail: ประมาณจากความสูงจอ (ส่วนอื่นของหน้าต่าง ~700px, จอเตี้ยซ่อนคำอธิบายแถวเหลือ ~575px, การ์ด ~134px)
     screen_h = work_area_height(root) / ctk.ScalingTracker.get_window_scaling(root)
+    if T.get("lights"):
+        screen_h -= LIGHTS_H
     compact = screen_h < 950
     CARD_H = 134
     MAX_CARDS = max(1, int(screen_h - (575 if compact else 700)) // CARD_H)

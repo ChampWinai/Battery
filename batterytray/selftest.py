@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+from batterytray.alerts import low_alert
 from batterytray.config import APP_DIR, EXE_NAME, FROZEN, load_cache
 from batterytray.devices import discover
 from batterytray.devices.compx import kb_frame, kb_parse, mouse_frame, mouse_parse, candidate_paths
@@ -24,7 +25,104 @@ from batterytray.system import acquire_single_instance, install_copy, needs_inst
 from batterytray.updater import download_update, is_newer, swap_exe
 
 
+def test_razer_keyboard_tx():
+    """คีย์บอร์ดไร้สาย Razer (BlackWidow V3 Mini, DeathStalker V2 Pro ฯลฯ) ตอบเฉพาะ transaction id 0x9F (openrazer)"""
+    class FakeKeyboard:
+        def open_path(self, p): pass
+        def close(self): pass
+
+        def send_feature_report(self, data):
+            self.req = bytes(data[1:])
+
+        def get_feature_report(self, rid, n):
+            r = bytearray(self.req)
+            r[0] = razer.OK if r[1] == 0x9F else 5  # 5 = ไม่รองรับ
+            r[9] = 204 if r[7] == razer.LEVEL else 1
+            return [0] + list(r)
+
+    real = razer.hid
+    try:
+        razer.hid = type("FakeHid", (), {"device": FakeKeyboard})
+        got = razer.query([b"x"])
+        assert got == (80, True, 0x9F), got
+    finally:
+        razer.hid = real
+
+
+def test_aula_charging():
+    """ไบต์ 6: 0x01 = ใช้แบต (capture จริง), 0x10 = เสียบสายชาร์จ"""
+    got = kb_parse(bytes.fromhex("134a0100025201000000000000000000000000b3"))
+    assert got == (82, False), got
+    got = kb_parse(bytes.fromhex("134a0100025210000000000000000000000000c2"))
+    assert got == (82, True), got
+
+
+def test_mouse_over_100():
+    """ค่าเกิน 100 ไม่ใช่ % แบต — ถือว่าอ่านไม่ได้"""
+    got = mouse_parse(bytes.fromhex("0804000000026500104c00000000000086"))
+    assert got is None, got
+
+
+def test_low_alert_once():
+    """แจ้งครั้งเดียวต่อการคายประจุ แม้ค่าแกว่งรอบเกณฑ์ — พร้อมแจ้งใหม่เมื่อชาร์จ หรือสูงกว่าเกณฑ์เกิน 10"""
+    def run(steps):  # [(pct, charging, threshold)] → แจ้งรอบไหนบ้าง
+        at, out = None, []
+        for pct, chg, th in steps:
+            notify, at = low_alert(pct, chg, th, at)
+            out.append(notify)
+        return out
+
+    got = run([(21, False, 20), (20, False, 20), (21, False, 20), (20, False, 20), (30, False, 20), (20, False, 20)])
+    assert got == [False, True, False, False, False, False], got
+    assert run([(20, False, 20), (31, False, 20), (20, None, 20)]) == [True, False, True]
+    assert run([(20, False, 20), (20, True, 20), (20, False, 20)]) == [True, False, True]
+    assert run([(15, False, 20), (10, False, 10)]) == [True, True]   # ลดเกณฑ์แล้วต้องเตือนที่เกณฑ์ใหม่
+    assert run([(5, False, 0)]) == [False]                          # ปิดแจ้งเตือน
+
+
+def test_christmas_theme():
+    """ธีมคริสต์มาส: สีครบเท่าธีมอื่น, ตัวหนังสืออ่านออกบนการ์ด (WCAG 4.5), ไฟประดับกะพริบสลับดวง"""
+    from batterytray.settings_ui import THEMES
+    assert "christmas" in THEMES, list(THEMES)
+    C = THEMES["christmas"]["solid"]
+    assert C.keys() == THEMES["classic"]["solid"].keys()
+
+    def lum(h):
+        v = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        v = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+
+    def contrast(a, b):
+        hi, lo = sorted((lum(a), lum(b)), reverse=True)
+        return (hi + 0.05) / (lo + 0.05)
+
+    for fg, bg in (("text", "card"), ("sub", "card"), ("sub", "bg"), ("charge", "card"), ("danger", "bg"),
+                   ("text", "seg"), ("on_accent", "accent")):
+        assert contrast(C[fg], C[bg]) >= 4.5, (fg, bg, contrast(C[fg], C[bg]))
+    from batterytray.decor import light_string
+    a, b = (light_string(300, 26, phase, C["bg"]) for phase in (0, 1))
+    assert a.size == b.size == (300, 26) and a.tobytes() != b.tobytes()
+
+
+def test_snow_falls():
+    """หิมะ: ตกลงล่างเรื่อย ๆ, พ้นขอบล่างแล้ววนกลับขึ้นบน, ไม่หลุดออกด้านข้าง"""
+    from batterytray.decor import make_snow, snow_at
+    flakes = make_snow(300)
+    assert len(flakes) >= 10 and len(make_snow(600)) > len(flakes)
+    for f in flakes:
+        path = [snow_at(f, i * 0.05, 300, 36) for i in range(1200)]  # 1 นาที
+        assert all(0 <= x <= 300 and -4 <= y <= 40 for x, y in path)
+        steps = [b[1] - a[1] for a, b in zip(path, path[1:])]
+        assert any(s < 0 for s in steps) and all(s > 0 or s < -30 for s in steps)
+
+
 def test():
+    test_christmas_theme()
+    test_snow_falls()
+    test_razer_keyboard_tx()
+    test_aula_charging()
+    test_mouse_over_100()
+    test_low_alert_once()
     i18n.LANG = "th"  # ค่าที่ตรวจด้านล่างเป็นภาษาไทย
     if not FROZEN:  # ทุกข้อความที่ครอบ t() ต้องมีคำแปล
         for f in Path(i18n.__file__).parent.rglob("*.py"):
@@ -295,7 +393,7 @@ def test():
     assert mouse_parse(bytes.fromhex("0804000000026400104c00000000000087")) == (100, False)
     assert mouse_parse(bytes.fromhex("0804010000000000000000000000000048")) is None
     assert kb_frame().hex() == "134a01000000000000000000000000000000005e"
-    assert kb_parse(bytes.fromhex("134a0100025201000000000000000000000000b3")) == (82, None)
+    assert kb_parse(bytes.fromhex("134a0100025201000000000000000000000000b3")) == (82, False)
 
     # Logitech: จำลองอุปกรณ์ HID++ ที่ index 1 มี 0x1004 อยู่ที่ feature index 0x08
     class FakeLogi:

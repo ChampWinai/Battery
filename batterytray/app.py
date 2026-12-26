@@ -6,6 +6,7 @@ import pystray
 import sys
 import threading
 import time
+from batterytray.alerts import low_alert
 from batterytray.config import (APP_DIR, DATA_DIR, DEFAULTS, ERROR_LOG, FROZEN, RELEASES_PAGE, UPDATE_EVERY_S, VERSION,
                                 load_cache, log_error, save_cache)
 from batterytray.devices import discover
@@ -40,7 +41,7 @@ def app():
         {"key": "none", "kind": None, "name": t("ไม่พบอุปกรณ์ที่รองรับ"), "read": lambda: None}]
     save_cache(cache)
     stop, wake, lock, settings_open = threading.Event(), threading.Event(), threading.Lock(), threading.Lock()
-    alerted, full_notified = set(), set()
+    alerted, full_notified = {}, set()
     history = cache.setdefault("history", {})
     icons = []
 
@@ -74,12 +75,9 @@ def app():
                         full_notified.add(dev["key"])
                     elif not res[1] and res[0] < 100:
                         full_notified.discard(dev["key"])
-                    low = bool(settings["alert"]) and res[0] <= settings["alert"] and not res[1]
-                    if low and dev["key"] not in alerted:
+                    notify, alerted[dev["key"]] = low_alert(res[0], res[1], settings["alert"], alerted.get(dev["key"]))
+                    if notify:
                         icon.notify(t("{name} เหลือ {pct}% — ควรชาร์จ", name=name, pct=res[0]), t("แบตใกล้หมด"))
-                        alerted.add(dev["key"])
-                    elif not low:
-                        alerted.discard(dev["key"])
                 elif dev["key"] in last:
                     dev["stale"] = True
                     old, at = last[dev["key"]]
