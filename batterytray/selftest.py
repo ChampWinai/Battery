@@ -177,12 +177,20 @@ def test_snow_piles_up():
 
 def test_manual_update_check_always_answers():
     """กดเช็คอัปเดตเองต้องได้คำตอบเสมอ: ล่าสุดแล้ว / มีใหม่ (ถามว่าจะอัปเดตไหม) / เช็คไม่ได้ (ถามว่าจะเปิดหน้าดาวน์โหลดไหม)"""
+    from batterytray import i18n
     from batterytray.updater import manual_check_reply
-    assert manual_check_reply({"tag": "v1.0.0"}, "1.0.0", "x") == ("ใช้เวอร์ชันล่าสุดแล้ว (v1.0.0)", None)
-    text, yes = manual_check_reply({"tag": "v1.1.0"}, "1.0.0", "อัปเดตเป็น v1.1.0 ตอนนี้")
-    assert yes == "update" and "v1.1.0" in text
-    text, yes = manual_check_reply(None, "1.0.0", "x")
-    assert yes == "page" and "เช็คอัปเดตไม่ได้" in text
+    before = i18n.LANG
+    try:
+        for lang, latest, failed in (("th", "ใช้เวอร์ชันล่าสุดแล้ว", "เช็คอัปเดตไม่ได้"), ("en", "latest version", "Couldn't check")):
+            i18n.LANG = lang  # เครื่อง build เป็น Windows ภาษาอังกฤษ
+            text, yes = manual_check_reply({"tag": "v1.0.0"}, "1.0.0", "x")
+            assert yes is None and latest in text and "v1.0.0" in text, text
+            text, yes = manual_check_reply({"tag": "v1.1.0"}, "1.0.0", "ACTION")
+            assert yes == "update" and "v1.1.0" in text and "ACTION" in text, text
+            text, yes = manual_check_reply(None, "1.0.0", "x")
+            assert yes == "page" and failed in text, text
+    finally:
+        i18n.LANG = before
 
 
 def test_notify_uses_visible_icon():
