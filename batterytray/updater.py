@@ -6,6 +6,7 @@ import shutil
 import sys
 import time
 from batterytray.config import EXE_NAME, FROZEN, RELEASES_API
+from batterytray.i18n import t
 
 
 def latest_release(api=RELEASES_API):
@@ -66,6 +67,15 @@ def cleanup_old_exe():
         if not left:
             return
         time.sleep(1)
+
+
+def manual_check_reply(rel, current, action):
+    """(ข้อความ, สิ่งที่ทำถ้าตอบ "ใช่") เมื่อผู้ใช้กดเช็คเอง — "update" / "page" (เปิดหน้าดาวน์โหลด) / None = แค่บอก"""
+    if not rel:
+        return t("เช็คอัปเดตไม่ได้ — อาจไม่มีอินเทอร์เน็ต หรือ GitHub จำกัดจำนวนครั้งชั่วคราว\n\nเปิดหน้าดาวน์โหลดแทนไหม?"), "page"
+    if not is_newer(rel["tag"], current):
+        return t("ใช้เวอร์ชันล่าสุดแล้ว (v{version})", version=current), None
+    return t("มีเวอร์ชันใหม่ {tag} (ตอนนี้ใช้ v{version})\n\n{action}?", tag=rel["tag"], version=current, action=action), "update"
 
 
 def is_newer(tag, current):

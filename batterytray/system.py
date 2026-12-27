@@ -120,6 +120,13 @@ def acquire_single_instance(wait_s=0, name=MUTEX_NAME):
     return False
 
 
+def message_box(text, yes_no=False):
+    """กล่องข้อความที่ขึ้นหน้าสุดเสมอ (ไม่ขึ้นกับการตั้งค่าแจ้งเตือนของ Windows) — คืน True ถ้าตอบ "ใช่" """
+    import ctypes
+    flags = 0x40 | 0x10000 | 0x40000 | (0x4 if yes_no else 0)  # ICONINFORMATION | SETFOREGROUND | TOPMOST | YESNO
+    return ctypes.windll.user32.MessageBoxW(None, text, "Battery Tray", flags) == 6
+
+
 def relaunch(cmd, cwd, *args):
     """เปิดตัวเองใหม่ — ตัวใหม่จะรอ mutex จนตัวนี้ปิด"""
     subprocess.Popen([*cmd, *args, WAIT_FLAG], cwd=cwd, env=relaunch_env())

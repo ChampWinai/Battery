@@ -137,7 +137,8 @@ def test_screen_snow_windows():
     snow.set(True)
     try:
         end = time.time() + 5
-        while not snow.windows and time.time() < end:
+        # รอจนทุกแผ่นถูกจัดวางและแสดง — ก่อนหน้านั้นทุกแผ่นอยู่ที่มุมจอ (0, 0)
+        while not (snow.windows and all(u32.IsWindowVisible(ctypes.c_void_p(h)) for h in list(snow.windows))) and time.time() < end:
             time.sleep(0.05)
         wins = list(snow.windows)
         assert 8 <= len(wins) <= 32, len(wins)  # มากกว่านี้กิน CPU (120 หน้าต่าง = 40% ของหนึ่งคอร์)
@@ -149,7 +150,9 @@ def test_screen_snow_windows():
             return [u32.GetWindowRect(ctypes.c_void_p(h), r) and r[1] for h in wins]
         before = tops()
         time.sleep(0.5)
-        assert sum(b > a for a, b in zip(before, tops())) >= len(wins) - 2  # ตกลงล่าง (อาจมีแผ่นที่เพิ่งวนขึ้นบน)
+        moved = [b - a for a, b in zip(before, tops())]
+        screen_h = u32.GetSystemMetrics(79)
+        assert all(d > 0 or d < -screen_h / 2 for d in moved), moved  # ตกลงล่าง หรือสุดจอแล้ววนกลับขึ้นบน
     finally:
         snow.set(False)
     assert not any(u32.IsWindow(ctypes.c_void_p(h)) for h in wins) and not snow.windows
@@ -172,7 +175,27 @@ def test_snow_piles_up():
     assert not any(x in (0, 299) for x, _ in full)
 
 
+def test_manual_update_check_always_answers():
+    """กดเช็คอัปเดตเองต้องได้คำตอบเสมอ: ล่าสุดแล้ว / มีใหม่ (ถามว่าจะอัปเดตไหม) / เช็คไม่ได้ (ถามว่าจะเปิดหน้าดาวน์โหลดไหม)"""
+    from batterytray.updater import manual_check_reply
+    assert manual_check_reply({"tag": "v1.0.0"}, "1.0.0", "x") == ("ใช้เวอร์ชันล่าสุดแล้ว (v1.0.0)", None)
+    text, yes = manual_check_reply({"tag": "v1.1.0"}, "1.0.0", "อัปเดตเป็น v1.1.0 ตอนนี้")
+    assert yes == "update" and "v1.1.0" in text
+    text, yes = manual_check_reply(None, "1.0.0", "x")
+    assert yes == "page" and "เช็คอัปเดตไม่ได้" in text
+
+
+def test_notify_uses_visible_icon():
+    """ไอคอนที่ถูกซ่อนแจ้งเตือนไม่ขึ้น (Windows ทิ้งเงียบ ๆ) — ต้องแจ้งจากไอคอนที่มองเห็น"""
+    from types import SimpleNamespace as NS
+    from batterytray.alerts import visible_icon
+    a, b = NS(visible=False), NS(visible=True)
+    assert visible_icon([a, b]) is b and visible_icon([b, a]) is b and visible_icon([a]) is a
+
+
 def test():
+    test_manual_update_check_always_answers()
+    test_notify_uses_visible_icon()
     test_christmas_theme()
     test_snow_piles_up()
     test_snow_falls()
